@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Damas 3D PRO</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0f172a;font-family:Arial;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:10px}
+
+.banner{
+ width:100%;
+ max-width:520px;
+ text-align:center;
+ margin-bottom:12px;
+}
+.banner a{
+ display:block;
+ background:#ee4d2d;
+ color:#fff;
+ padding:12px;
+ border-radius:25px;
+ text-decoration:none;
+ font-weight:bold;
+ position:relative;
+ overflow:hidden;
+}
+.banner a::after{
+ content:"";
+ position:absolute;
+ top:-50%;
+ left:-50%;
+ width:200%;
+ height:200%;
+ background:linear-gradient(120deg,transparent,rgba(255,255,255,0.6),transparent);
+ animation:shine 2.5s infinite;
+}
+@keyframes shine{
+ 0%{transform:translateX(-100%) rotate(25deg)}
+ 100%{transform:translateX(100%) rotate(25deg)}
+}
+
+.container{
+ width:100%;
+ max-width:520px;
+ background:#111827;
+ border-radius:20px;
+ padding:15px
+}
+
+canvas{width:100%;aspect-ratio:1;border-radius:12px}
+.panel{color:#fff;text-align:center;margin-top:10px}
+.turn{background:#1f2937;padding:8px;border-radius:20px;margin-bottom:10px;font-weight:bold;transition: all 0.3s}
+button{width:100%;padding:10px;border:none;border-radius:20px;background:#22c55e;font-weight:bold;cursor:pointer}
+</style>
+</head>
+<body>
+
+<div class="banner">
+<a href="https://s.shopee.com.br/6fdoxIbNsC" target="_blank">🛒 PROMOÇÃO SHOPEE</a>
+</div>
+
+<div class="container">
+<canvas id="game"></canvas>
+
+<div class="panel">
+<div id="turn" class="turn">Sua vez</div>
+<div style="display:flex;justify-content:center;gap:20px;margin-bottom:10px">
+  <div>🔴 <span id="scoreR">12</span></div>
+  <div>🟢 <span id="scoreG">12</span></div>
+</div>
+</div>
+<button onclick="init()">Reiniciar</button>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+let board,turn="r",selected=null,size;
+let gameEnded=false;
+let multiJumpPos = null; // Guarda a peça que deve continuar capturando
+
+let audioCtx=null, osc=null, gain=null;
+
+function startAudio(){
+ if(audioCtx) return;
+ audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+ osc=audioCtx.createOscillator();
+ gain=audioCtx.createGain();
+ osc.type="sine";
+ osc.frequency.value=140;
+ gain.gain.value=0.03;
+ osc.connect(gain);
+ gain.connect(audioCtx.destination);
+ osc.start();
+}
+
+function updateAudio(){
+ if(!osc) return;
+ let r=0,g=0;
+ board.flat().forEach(p=>{if(p){p.c==="r"?r++:g++}});
+ osc.frequency.value = 120 + (r - g) * 8;
+}
+
+function stopAudio(){
+ if(!audioCtx) return;
+ try{osc.stop()}catch(e){}
+ audioCtx=null; osc=null; gain=null;
+}
+
+function init(){
+ board=Array(8).fill().map(()=>Array(8).fill(0));
+ for(let i=0;i<3;i++)for(let j=0;j<8;j++)if((i+j)%2)board[i][j]={c:"g",k:false};
+ for(let i=5;i<8;i++)for(let j=0;j<8;j++)if((i+j)%2)board[i][j]={c:"r",k:false};
+ turn="r";
+ gameEnded=false;
+ selected=null;
+ multiJumpPos = null;
+ updateUI();
+ draw();
+}
+
+function updateUI() {
+    const turnEl = document.getElementById("turn");
+    if(turn === "r") {
+        turnEl.innerText = "Sua vez";
+        turnEl.style.color = "#ff4f4f";
+    } else {
+        turnEl.innerText = "IA jogando...";
+        turnEl.style.color = "#00ff66";
+    }
+}
+
+function drawPiece(x,y,color,king){
+ let cx=y*size+size/2;
+ let cy=x*size+size/2;
+ let r=size*0.35;
+ ctx.beginPath();
+ ctx.arc(cx,cy,r,0,Math.PI*2);
+ ctx.fillStyle=color;
+ ctx.fill();
+ if(king){
+  ctx.fillStyle="#000";
+  ctx.font="18px Arial";
+  ctx.fillText("♛",cx-7,cy+6);
+ }
+}
+
+function updateScore(){
+ let r=0,g=0;
+ board.flat().forEach(p=>{if(p){p.c==="r"?r++:g++}});
+ document.getElementById("scoreR").innerText=r;
+ document.getElementById("scoreG").innerText=g;
+ if(r===0 || g===0) {
+    gameEnded = true;
+    document.getElementById("turn").innerText = r===0 ? "IA Venceu!" : "Você Venceu!";
+ }
+}
+
+function draw(){
+ size=canvas.width/8;
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ for(let i=0;i<8;i++){
+  for(let j=0;j<8;j++){
+   ctx.fillStyle=(i+j)%2?"#374151":"#e5e7eb";
+   ctx.fillRect(j*size,i*size,size,size);
+   if(selected && selected[0]===i && selected[1]===j){
+    ctx.beginPath();
+    ctx.arc(j*size+size/2,i*size+size/2,size*0.45,0,Math.PI*2);
+    ctx.strokeStyle="yellow";
+    ctx.lineWidth=4;
+    ctx.stroke();
+   }
+   let p=board[i][j];
+   if(p){drawPiece(i,j,p.c==="r"?"#ff1f1f":"#00ff66",p.k)}
+  }
+ }
+ updateScore();
+ updateAudio();
+}
+
+function inside(x,y){return x>=0&&y>=0&&x<8&&y<8}
+
+// Retorna apenas movimentos de captura
+function getCapturesOnly(x, y) {
+    let p = board[x][y];
+    let caps = [];
+    let dirs = p.k ? [[1,1],[1,-1],[-1,1],[-1,-1]] : [[p.c==="r"?-1:1,1],[p.c==="r"?-1:1,-1]];
+    dirs.forEach(d => {
+        let nx2 = x + d[0]*2, ny2 = y + d[1]*2;
+        if(inside(nx2, ny2) && !board[nx2][ny2]) {
+            let mid = board[x+d[0]][y+d[1]];
+            if(mid && mid.c !== p.c) caps.push([nx2, ny2]);
+        }
+    });
+    return caps;
+}
+
+function getMoves(x,y){
+ let p=board[x][y];
+ let moves=[];
+ let dirs=p.k?[[1,1],[1,-1],[-1,1],[-1,-1]]:[[p.c==="r"?-1:1,1],[p.c==="r"?-1:1,-1]];
+ dirs.forEach(d=>{
+  let nx=x+d[0],ny=y+d[1];
+  if(inside(nx,ny)&&!board[nx][ny])moves.push([nx,ny]);
+  let nx2=x+d[0]*2,ny2=y+d[1]*2;
+  if(inside(nx2,ny2)&&!board[nx2][ny2]){
+   let mid=board[x+d[0]][y+d[1]];
+   if(mid && mid.c!==p.c)moves.push([nx2,ny2]);
+  }
+ });
+ return moves;
+}
+
+function move(x1,y1,x2,y2){
+ if(gameEnded) return false;
+ startAudio();
+ let p=board[x1][y1];
+ let jumped = false;
+ if(Math.abs(x2-x1)===2){
+  board[(x1+x2)/2][(y1+y2)/2]=0;
+  jumped = true;
+ }
+ board[x2][y2]=p;
+ board[x1][y1]=0;
+ if(p.c==="r"&&x2===0)p.k=true;
+ if(p.c==="g"&&x2===7)p.k=true;
+ return jumped;
+}
+
+function ai(){
+ if(gameEnded) return;
+ let best=null, bestScore=-999;
+ 
+ for(let i=0;i<8;i++){
+  for(let j=0;j<8;j++){
+   let p=board[i][j];
+   if(p&&p.c==="g"){
+    let moves=getMoves(i,j);
+    moves.forEach(m=>{
+     let score=Math.random();
+     if(Math.abs(m[0]-i)===2)score+=5; // Prioriza captura
+     if(score>bestScore){bestScore=score;best=[i,j,m[0],m[1]]}
+    });
+   }
+  }
+ }
+
+ if(best){
+  let jumped = move(...best);
+  if(jumped && getCapturesOnly(best[2], best[3]).length > 0) {
+      setTimeout(() => ai(), 500); // Se puder capturar mais, joga de novo
+      draw();
+      return;
+  }
+ }
+ turn="r";
+ updateUI();
+ draw();
+}
+
+canvas.onclick=e=>{
+ let x=Math.floor(e.offsetY/size);
+ let y=Math.floor(e.offsetX/size);
+ if(turn!=="r"||gameEnded)return;
+
+ if(selected){
+  let moves = multiJumpPos ? getCapturesOnly(selected[0], selected[1]) : getMoves(selected[0], selected[1]);
+  
+  if(moves.some(m=>m[0]===x&&m[1]===y)){
+   let jumped = move(selected[0],selected[1],x,y);
+   
+   if(jumped && getCapturesOnly(x, y).length > 0) {
+       multiJumpPos = [x, y];
+       selected = [x, y]; // Mantém a peça selecionada para a próxima captura
+   } else {
+       multiJumpPos = null;
+       selected = null;
+       turn = "g";
+       updateUI();
+       setTimeout(ai, 600);
+   }
+  } else if (!multiJumpPos) selected=null;
+ } else if(board[x][y]&&board[x][y].c==="r" && !multiJumpPos){
+  selected=[x,y];
+ }
+ draw();
+}
+
+function resize(){
+ canvas.width=canvas.clientWidth;
+ canvas.height=canvas.clientWidth;
+ draw();
+}
+
+window.onresize=resize;
+init();resize();
+</script>
+</body>
+</html>
